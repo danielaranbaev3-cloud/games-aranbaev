@@ -736,36 +736,48 @@ function poker(st,net){
 function topBar(st,html){st.insertAdjacentHTML('beforeend',html)}
 
 /* ---------- TIC-TAC-TOE ---------- */
-function ttt(st){
-  topBar(st,`<div class="sdk" style="max-width:420px"><div class="sbar"><div class="seg" id="tm"><button data-m="cpu">VS CPU</button><button data-m="2p">2 PLAYER</button></div>
-    <div class="pill">X<b id="tx">0</b></div><div class="pill">O<b id="to">0</b></div><div class="pill">TIE<b id="tt">0</b></div></div>
-    <div class="tg3" id="tb"></div><p class="msg" id="tmsg"></p><div class="ctl"><button class="btn hot" id="tn">NEW ROUND</button></div></div>`);
+function ttt(st,net){
+  const on=!!net,me=on?(net.role==='host'?'X':'O'):'',oname=on?(cleanName(net.opp.name)||'Player'):'';
+  topBar(st,`<div class="sdk" style="max-width:420px"><div class="sbar"><div class="seg" id="tm"${on?' hidden':''}><button data-m="cpu">VS CPU</button><button data-m="2p">2 PLAYER</button></div>
+    <div class="pill"><span id="lx">X</span><b id="tx">0</b></div><div class="pill"><span id="lo">O</span><b id="to">0</b></div><div class="pill">TIE<b id="tt">0</b></div></div>
+    <div class="tg3" id="tb"></div><p class="msg" id="tmsg"></p><div class="ctl"><button class="btn hot" id="tn">${on?'REMATCH':'NEW ROUND'}</button></div></div>`);
   const q=s=>st.querySelector(s),L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
-  let mode=store.get('ttt_mode','cpu'),b,turn,done,line,sc={X:0,O:0,T:0},alive=true,first='X';
+  let mode=on?'net':store.get('ttt_mode','cpu'),b,turn,done,line,sc={X:0,O:0,T:0},alive=true,first='X';
+  if(on){q('#lx').textContent=me==='X'?'YOU (X)':oname.toUpperCase()+' (X)';q('#lo').textContent=me==='O'?'YOU (O)':oname.toUpperCase()+' (O)'}
   const win=b=>{for(const l of L)if(b[l[0]]&&b[l[0]]===b[l[1]]&&b[l[1]]===b[l[2]])return l;return null};
+  const turnMsg=()=>mode==='cpu'?(turn==='X'?'Your turn (X)':'Computer…'):mode==='net'?(turn===me?`Your turn (${me})`:`${oname}'s turn…`):turn+'\'s turn';
+  const canClick=()=>!done&&(mode==='2p'||(mode==='cpu'&&turn==='X')||(mode==='net'&&turn===me));
   function mm(b,p){const w=win(b);if(w)return b[w[0]]==='O'?10:-10;if(b.every(Boolean))return 0;let best=p==='O'?-99:99;
     for(let i=0;i<9;i++)if(!b[i]){b[i]=p;const v=mm(b,p==='O'?'X':'O')*.9;b[i]='';best=p==='O'?Math.max(best,v):Math.min(best,v)}return best}
   function cpu(){const free=b.map((v,i)=>v?-1:i).filter(i=>i>=0);let m=free[Math.random()*free.length|0];
     if(Math.random()>.15){let bv=-99;for(const i of shuffle(free.slice())){b[i]='O';const v=mm(b,'X');b[i]='';if(v>bv){bv=v;m=i}}}put(m)}
-  function put(i){if(done||b[i])return;b[i]=turn;beep(turn==='X'?600:400,.06);line=win(b);
-    if(line){done=true;sc[turn]++;q('#tmsg').textContent=(mode==='cpu'?(turn==='X'?'You win!':'Computer wins!'):turn+' wins!');beep(990,.2)}
+  function put(i,remote){if(done||b[i])return;if(mode==='net'&&!remote)net.send({t:'mv',i});b[i]=turn;beep(turn==='X'?600:400,.06);line=win(b);
+    if(line){done=true;sc[turn]++;q('#tmsg').textContent=mode==='cpu'?(turn==='X'?'You win!':'Computer wins!'):mode==='net'?(turn===me?'You win!':oname+' wins!'):turn+' wins!';beep(mode==='net'&&turn!==me?160:990,.2,mode==='net'&&turn!==me?'sawtooth':'square')}
     else if(b.every(Boolean)){done=true;sc.T++;q('#tmsg').textContent='Tie game!'}
-    else{turn=turn==='X'?'O':'X';q('#tmsg').textContent=mode==='cpu'?(turn==='X'?'Your turn (X)':'Computer…'):turn+'\'s turn'}
+    else{turn=turn==='X'?'O':'X';q('#tmsg').textContent=turnMsg()}
     render();if(!done&&mode==='cpu'&&turn==='O')setTimeout(()=>{if(alive)cpu()},400)}
-  function render(){q('#tb').innerHTML=b.map((v,i)=>`<button class="c3 ${v==='X'?'x':v==='O'?'o':''} ${line&&line.includes(i)?'w':''}" data-i="${i}">${v}</button>`).join('');
+  function render(){q('#tb').innerHTML=b.map((v,i)=>`<button class="c3 ${v==='X'?'x':v==='O'?'o':''} ${line&&line.includes(i)?'w':''}" data-i="${i}" aria-label="Square ${i+1}">${v}</button>`).join('');
     q('#tx').textContent=sc.X;q('#to').textContent=sc.O;q('#tt').textContent=sc.T;q('#tm').querySelectorAll('button').forEach(k=>k.classList.toggle('on',k.dataset.m===mode))}
-  function round(){b=Array(9).fill('');done=false;line=null;turn=first;first=first==='X'?'O':'X';q('#tmsg').textContent=mode==='cpu'?(turn==='X'?'Your turn (X)':'Computer goes first'):turn+'\'s turn';render();if(mode==='cpu'&&turn==='O')setTimeout(()=>{if(alive)cpu()},500)}
-  q('#tb').addEventListener('click',e=>{const k=e.target.closest('[data-i]');if(k&&!(mode==='cpu'&&turn==='O'))put(+k.dataset.i)});
-  q('#tn').onclick=round;q('#tm').addEventListener('click',e=>{const m=e.target.dataset.m;if(m){mode=m;store.set('ttt_mode',m);sc={X:0,O:0,T:0};first='X';round()}});
-  round();return{stop(){alive=false},key(e){if(/^Digit[1-9]$/.test(e.code)&&!(mode==='cpu'&&turn==='O'))put(+e.code.slice(-1)-1)}};
+  function round(){b=Array(9).fill('');done=false;line=null;turn=first;first=first==='X'?'O':'X';
+    q('#tmsg').textContent=mode==='cpu'&&turn==='O'?'Computer goes first':turnMsg();render();if(mode==='cpu'&&turn==='O')setTimeout(()=>{if(alive)cpu()},500)}
+  q('#tb').addEventListener('click',e=>{const k=e.target.closest('[data-i]');if(k&&canClick())put(+k.dataset.i)});
+  q('#tn').onclick=()=>{if(mode==='net'){if(!done)return;net.send({t:'new'})}round()};
+  q('#tm').addEventListener('click',e=>{const m=e.target.dataset.m;if(m){mode=m;store.set('ttt_mode',m);sc={X:0,O:0,T:0};first='X';round()}});
+  if(on)net.onmsg(m=>{if(m.t==='mv'){const i=m.i;if(Number.isInteger(i)&&i>=0&&i<9&&!done&&turn!==me)put(i,true)}else if(m.t==='new'&&done)round()});
+  round();return{stop(){alive=false},key(e){if(/^Digit[1-9]$/.test(e.code)&&canClick())put(+e.code.slice(-1)-1)}};
 }
 
 /* ---------- CONNECT FOUR ---------- */
-function connect4(st){
-  topBar(st,`<div class="sdk"><div class="sbar"><div class="seg" id="fm"><button data-m="cpu">VS CPU</button><button data-m="2p">2 PLAYER</button></div><div class="pill">YOU<b id="fy">0</b></div><div class="pill">CPU<b id="fc">0</b></div></div>
-    <div class="c4" id="fb"></div><p class="msg" id="fmsg"></p><div class="ctl"><button class="btn hot" id="fn">NEW GAME</button></div></div>`);
-  const q=s=>st.querySelector(s),C=7,Rw=6;let mode=store.get('c4_mode','cpu'),b,turn,done,winc=[],sc=store.get('c4_score',[0,0]),alive=true,busy=false;
+function connect4(st,net){
+  const on=!!net,me=on?(net.role==='host'?1:2):0,oname=on?(cleanName(net.opp.name)||'Player'):'',CN=['','Yellow','Pink'];
+  topBar(st,`<div class="sdk"><div class="sbar"><div class="seg" id="fm"${on?' hidden':''}><button data-m="cpu">VS CPU</button><button data-m="2p">2 PLAYER</button></div><div class="pill"><span id="ly">YOU</span><b id="fy">0</b></div><div class="pill"><span id="lc">CPU</span><b id="fc">0</b></div></div>
+    <div class="c4" id="fb"></div><p class="msg" id="fmsg"></p><div class="ctl"><button class="btn hot" id="fn">${on?'REMATCH':'NEW GAME'}</button></div></div>`);
+  const q=s=>st.querySelector(s),C=7,Rw=6;let mode=on?'net':store.get('c4_mode','cpu'),b,turn,done,winc=[],alive=true,busy=false,starter=1;
+  let sc=mode==='cpu'?store.get('c4_score',[0,0]):[0,0];
   const drop=(b,c)=>{for(let r=Rw-1;r>=0;r--)if(!b[r*C+c])return r;return -1};
+  function labels(){if(mode==='net'){q('#ly').textContent=`YOU (${CN[me].toUpperCase()})`;q('#lc').textContent=oname.toUpperCase()}else if(mode==='2p'){q('#ly').textContent='YELLOW';q('#lc').textContent='PINK'}else{q('#ly').textContent='YOU';q('#lc').textContent='CPU'}}
+  const turnMsg=()=>mode==='cpu'?(turn===1?'Your turn: drop a yellow disc':'Computer is thinking…'):mode==='net'?(turn===me?`Your turn: drop a ${CN[me].toLowerCase()} disc`:`${oname}'s turn…`):CN[turn]+'\'s turn';
+  const canPlay=()=>!done&&!busy&&(mode==='2p'||(mode==='cpu'&&turn===1)||(mode==='net'&&turn===me));
   function four(b,p){const D=[[0,1],[1,0],[1,1],[1,-1]];for(let r=0;r<Rw;r++)for(let c=0;c<C;c++)for(const[dr,dc]of D){const cells=[];for(let k=0;k<4;k++){const rr=r+dr*k,cc=c+dc*k;if(rr<0||rr>=Rw||cc<0||cc>=C||b[rr*C+cc]!==p)break;cells.push(rr*C+cc)}if(cells.length===4)return cells}return null}
   function score(b){let s=0;const D=[[0,1],[1,0],[1,1],[1,-1]];for(let r=0;r<Rw;r++){if(b[r*C+3]===2)s+=3;if(b[r*C+3]===1)s-=3;for(let c=0;c<C;c++)for(const[dr,dc]of D){let a=0,h=0,ok=true;for(let k=0;k<4;k++){const rr=r+dr*k,cc=c+dc*k;if(rr<0||rr>=Rw||cc<0||cc>=C){ok=false;break}const v=b[rr*C+cc];if(v===2)a++;else if(v===1)h++}
       if(!ok||(a&&h))continue;if(a===3)s+=5;else if(a===2)s+=2;if(h===3)s-=6;else if(h===2)s-=2}}return s}
@@ -773,17 +785,21 @@ function connect4(st){
     let best=p===2?-Infinity:Infinity;for(const c of[3,2,4,1,5,0,6]){const r=drop(b,c);if(r<0)continue;b[r*C+c]=p;const v=nm(b,d-1,al,be,3-p);b[r*C+c]=0;
       if(p===2){best=Math.max(best,v);al=Math.max(al,v)}else{best=Math.min(best,v);be=Math.min(be,v)}if(al>=be)break}return best}
   function cpu(){let bc=3,bv=-Infinity;for(const c of shuffle([0,1,2,3,4,5,6])){const r=drop(b,c);if(r<0)continue;b[r*C+c]=2;const v=nm(b,5,-Infinity,Infinity,1)+(c===3?1:0);b[r*C+c]=0;if(v>bv){bv=v;bc=c}}play(bc)}
-  function play(c){if(done)return;const r=drop(b,c);if(r<0)return;b[r*C+c]=turn;beep(turn===1?520:380,.07);const w=four(b,turn);
-    if(w){done=true;winc=w;if(mode==='cpu'){sc[turn===1?0:1]++;store.set('c4_score',sc)}q('#fmsg').textContent=mode==='cpu'?(turn===1?'FOUR IN A ROW! You win!':'Computer wins!'):(turn===1?'Yellow':'Pink')+' wins!';beep(990,.2)}
+  function play(c,remote){if(done)return;const r=drop(b,c);if(r<0)return;if(mode==='net'&&!remote)net.send({t:'mv',c});b[r*C+c]=turn;beep(turn===1?520:380,.07);const w=four(b,turn);
+    if(w){done=true;winc=w;if(mode==='cpu'){sc[turn===1?0:1]++;store.set('c4_score',sc)}else if(mode==='net')sc[turn===me?0:1]++;else sc[turn-1]++;
+      const lost=(mode==='cpu'&&turn===2)||(mode==='net'&&turn!==me);
+      q('#fmsg').textContent=mode==='cpu'?(turn===1?'FOUR IN A ROW! You win!':'Computer wins!'):mode==='net'?(turn===me?'FOUR IN A ROW! You win!':oname+' wins!'):CN[turn]+' wins!';beep(lost?160:990,.2,lost?'sawtooth':'square')}
     else if(b.every(Boolean)){done=true;q('#fmsg').textContent='Board full. Draw!'}
-    else{turn=3-turn;q('#fmsg').textContent=mode==='cpu'?(turn===1?'Your turn: drop a yellow disc':'Computer is thinking…'):(turn===1?'Yellow':'Pink')+'\'s turn'}
+    else{turn=3-turn;q('#fmsg').textContent=turnMsg()}
     render(r*C+c);if(!done&&mode==='cpu'&&turn===2){busy=true;setTimeout(()=>{if(!alive)return;cpu();busy=false},350)}}
   function render(nw){q('#fb').innerHTML=b.map((v,i)=>`<button class="h4 ${v===1?'p1':v===2?'p2':''} ${winc.includes(i)?'w':''} ${i===nw?'new':''}" data-c="${i%C}" aria-label="Column ${i%C+1}"></button>`).join('');
-    q('#fy').textContent=sc[0];q('#fc').textContent=sc[1];q('#fm').querySelectorAll('button').forEach(k=>k.classList.toggle('on',k.dataset.m===mode))}
-  function ng(){b=Array(C*Rw).fill(0);turn=1;done=false;winc=[];busy=false;q('#fmsg').textContent=mode==='cpu'?'Your turn: drop a yellow disc':'Yellow\'s turn';render()}
-  q('#fb').addEventListener('click',e=>{const k=e.target.closest('[data-c]');if(k&&!busy&&!(mode==='cpu'&&turn===2))play(+k.dataset.c)});
-  q('#fn').onclick=ng;q('#fm').addEventListener('click',e=>{const m=e.target.dataset.m;if(m){mode=m;store.set('c4_mode',m);ng()}});
-  ng();return{stop(){alive=false},key(e){if(/^Digit[1-7]$/.test(e.code)&&!busy&&!(mode==='cpu'&&turn===2))play(+e.code.slice(-1)-1)}};
+    q('#fy').textContent=sc[0];q('#fc').textContent=sc[1];labels();q('#fm').querySelectorAll('button').forEach(k=>k.classList.toggle('on',k.dataset.m===mode))}
+  function ng(){b=Array(C*Rw).fill(0);if(mode==='net'){turn=starter;starter=3-starter}else turn=1;done=false;winc=[];busy=false;q('#fmsg').textContent=turnMsg();render()}
+  q('#fb').addEventListener('click',e=>{const k=e.target.closest('[data-c]');if(k&&canPlay())play(+k.dataset.c)});
+  q('#fn').onclick=()=>{if(mode==='net'){if(!done)return;net.send({t:'new'})}ng()};
+  q('#fm').addEventListener('click',e=>{const m=e.target.dataset.m;if(m){mode=m;store.set('c4_mode',m);sc=m==='cpu'?store.get('c4_score',[0,0]):[0,0];ng()}});
+  if(on)net.onmsg(m=>{if(m.t==='mv'){const c=m.c;if(Number.isInteger(c)&&c>=0&&c<C&&!done&&turn!==me)play(c,true)}else if(m.t==='new'&&done)ng()});
+  ng();return{stop(){alive=false},key(e){if(/^Digit[1-7]$/.test(e.code)&&canPlay())play(+e.code.slice(-1)-1)}};
 }
 
 /* ---------- MINESWEEPER ---------- */
@@ -835,28 +851,65 @@ function memory(st){
 }
 
 /* ---------- PONG ---------- */
-function pong(st){
+function pong(st,net){
+  const on=!!net,host=on&&net.role==='host',guest=on&&!host,oname=on?(cleanName(net.opp.name)||'Player'):'';
+  let mode=on?'net':store.get('pong_mode','cpu');
+  if(!on)topBar(st,`<div class="sbar"><div class="seg" id="pm"><button data-m="cpu">VS CPU</button><button data-m="2p">2 PLAYER</button></div></div>`);
   const W=480,H=360,[c,x]=mkCanvas(st,W,H,560);
-  let me,ai,ball,s1,s2,state='ready',keys={},serveDir=1,flash=0;const WIN=7,PH=64;
+  let Lp,Rp,ball,s1,s2,state='ready',keys={},serveDir=1,flash=0,acc=0,lastY=-1,lastVx=0;const WIN=7,PH=64;
+  /* in "host coordinates" the left paddle (Lp, s1) is player 1: you vs CPU, the left player on one device, or the room's host online */
+  const mine=()=>guest?Rp:Lp;
   function serve(){ball={x:W/2,y:H/2,vx:4.2*serveDir,vy:(Math.random()-.5)*4}}
-  function reset(){me={y:H/2};ai={y:H/2};s1=s2=0;serve();state='ready'}
-  reset();
-  const go=()=>{if(state==='over')reset();if(state!=='play'){state='play';beep(600,.05)}};
-  c.addEventListener('pointermove',e=>{me.y=pos(c,e).y});c.addEventListener('pointerdown',e=>{e.preventDefault();me.y=pos(c,e).y;go()});
+  function reset(){Lp={y:H/2};Rp={y:H/2};s1=s2=0;serveDir=1;serve();state='ready'}
+  function segs(){const p=st.querySelector('#pm');if(p)p.querySelectorAll('button').forEach(k=>k.classList.toggle('on',k.dataset.m===mode))}
+  reset();segs();
+  if(!on)st.querySelector('#pm').addEventListener('click',e=>{const m=e.target.dataset.m;if(m){mode=m;store.set('pong_mode',m);segs();reset()}});
+  const go=()=>{if(guest){net.send({t:'go'});return}if(state==='over')reset();if(state!=='play'){state='play';beep(600,.05)}};
+  /* pointers: in 2 PLAYER on one device each half of the screen moves its own paddle */
+  const padFor=p=>mode==='2p'?(p.x<W/2?Lp:Rp):mine();
+  const flipX=v=>guest?W-v:v;
+  c.addEventListener('pointermove',e=>{const p=pos(c,e);padFor({x:flipX(p.x)}).y=p.y});
+  c.addEventListener('pointerdown',e=>{e.preventDefault();const p=pos(c,e);padFor({x:flipX(p.x)}).y=p.y;go()});
+  if(on)net.onmsg(m=>{
+    if(host){if(m.t==='p'&&Number.isFinite(m.y))Rp.y=clamp(m.y,PH/2,H-PH/2);else if(m.t==='go')go()}
+    else if(m.t==='s'&&Array.isArray(m.b)&&m.b.length===4&&m.b.every(Number.isFinite)&&Number.isFinite(m.l)){
+      const[bx,by,vx,vy]=m.b;if(Math.sign(vx)!==Math.sign(lastVx)&&lastVx)beep(vx<0?440:660,.05);lastVx=vx;
+      ball={x:clamp(bx,-20,W+20),y:clamp(by,0,H),vx:clamp(vx,-12,12),vy:clamp(vy,-12,12)};Lp.y=clamp(m.l,PH/2,H-PH/2);
+      const a=m.a|0,z=m.z|0;if(a!==s1||z!==s2){flash=12;beep(z>s2?990:150,.2)}s1=clamp(a,0,WIN);s2=clamp(z,0,WIN);
+      if(['ready','play','over'].includes(m.st))state=m.st}});
+  function physics(dt){
+    if(mode==='cpu'){const tgt=ball.vx>0?ball.y:H/2;Rp.y+=clamp(tgt-Rp.y,-4.3*dt,4.3*dt)}
+    for(let k=0;k<2;k++){ball.x+=ball.vx*dt/2;ball.y+=ball.vy*dt/2;
+      if(ball.y<6||ball.y>H-6){ball.vy=-ball.vy;ball.y=clamp(ball.y,6,H-6);beep(300,.03)}
+      for(const[p,px,dir]of[[Lp,24,1],[Rp,W-24,-1]]){if(Math.sign(ball.vx)===-dir&&Math.abs(ball.x-px)<8&&Math.abs(ball.y-p.y)<PH/2+6){const h=(ball.y-p.y)/(PH/2),sp=Math.min(11,Math.hypot(ball.vx,ball.vy)*1.06);ball.vx=dir*sp*Math.cos(h*.9);ball.vy=sp*Math.sin(h*.9);ball.x=px+dir*8;beep(dir>0?660:440,.05)}}}
+    if(ball.x<-10||ball.x>W+10){if(ball.x<0){s2++;serveDir=-1}else{s1++;serveDir=1}flash=12;
+      const good=mode==='2p'||(ball.x>0);beep(good?990:150,.2);serve();
+      if(s1>=WIN||s2>=WIN){state='over';if(mode==='cpu'&&s1>=WIN)store.set('pong_wins',store.get('pong_wins',0)+1)}}}
+  function endText(){const lw=s1>=WIN;
+    if(mode==='cpu')return[lw?'YOU WIN!':'CPU WINS',lw?'#3dff8b':'#ff2e88'];
+    if(mode==='2p')return[lw?'LEFT WINS!':'RIGHT WINS!',lw?'#29f0ff':'#ff2e88'];
+    const iw=guest?!lw:lw;return[iw?'YOU WIN!':(oname.toUpperCase().slice(0,12)+' WINS'),iw?'#3dff8b':'#ff2e88']}
   const stop=loop(dt=>{
-    if(keys.u)me.y-=7*dt;if(keys.d)me.y+=7*dt;me.y=clamp(me.y,PH/2,H-PH/2);
-    if(state==='play'){const tgt=ball.vx>0?ball.y:H/2;ai.y+=clamp(tgt-ai.y,-4.3*dt,4.3*dt);ai.y=clamp(ai.y,PH/2,H-PH/2);
-      for(let k=0;k<2;k++){ball.x+=ball.vx*dt/2;ball.y+=ball.vy*dt/2;
-        if(ball.y<6||ball.y>H-6){ball.vy=-ball.vy;ball.y=clamp(ball.y,6,H-6);beep(300,.03)}
-        for(const[p,px,dir]of[[me,24,1],[ai,W-24,-1]]){if(Math.sign(ball.vx)===-dir&&Math.abs(ball.x-px)<8&&Math.abs(ball.y-p.y)<PH/2+6){const h=(ball.y-p.y)/(PH/2),sp=Math.min(11,Math.hypot(ball.vx,ball.vy)*1.06);ball.vx=dir*sp*Math.cos(h*.9);ball.vy=sp*Math.sin(h*.9);ball.x=px+dir*8;beep(dir>0?660:440,.05)}}}
-      if(ball.x<-10||ball.x>W+10){if(ball.x<0){s2++;serveDir=-1}else{s1++;serveDir=1}flash=12;beep(ball.x<0?150:990,.2);serve();if(s1>=WIN||s2>=WIN){state='over';if(s1>=WIN)store.set('pong_wins',store.get('pong_wins',0)+1)}}}
+    const sp=7*dt;
+    if(mode==='2p'){if(keys.w)Lp.y-=sp;if(keys.s)Lp.y+=sp;if(keys.u)Rp.y-=sp;if(keys.d)Rp.y+=sp}
+    else{const p=mine();if(keys.u||keys.w)p.y-=sp;if(keys.d||keys.s)p.y+=sp}
+    Lp.y=clamp(Lp.y,PH/2,H-PH/2);Rp.y=clamp(Rp.y,PH/2,H-PH/2);
+    if(state==='play'){if(guest){ball.x+=ball.vx*dt;ball.y+=ball.vy*dt;if(ball.y<6||ball.y>H-6){ball.vy=-ball.vy;ball.y=clamp(ball.y,6,H-6)}}else physics(dt)}
+    if(on){acc+=dt;if(acc>=3){acc=0;
+      if(host)net.send({t:'s',b:[ball.x,ball.y,ball.vx,ball.vy].map(v=>Math.round(v*10)/10),l:Math.round(Lp.y),a:s1,z:s2,st:state});
+      else{const y=Math.round(Rp.y);if(y!==lastY){lastY=y;net.send({t:'p',y})}}}}
+    /* draw: the guest sees the court mirrored so their own paddle is on the left */
     x.fillStyle=flash-->0?'#2a0b4a':'#05021a';x.fillRect(0,0,W,H);x.fillStyle='#29f0ff44';for(let y=6;y<H;y+=22)x.fillRect(W/2-2,y,4,12);
-    text(x,String(s1),W/2-60,40,28,'#29f0ff');text(x,String(s2),W/2+60,40,28,'#ff2e88');
-    x.shadowBlur=14;x.shadowColor='#29f0ff';x.fillStyle='#29f0ff';x.fillRect(16,me.y-PH/2,10,PH);x.shadowColor='#ff2e88';x.fillStyle='#ff2e88';x.fillRect(W-26,ai.y-PH/2,10,PH);
-    x.shadowColor='#fff';x.fillStyle='#fff';x.fillRect(ball.x-6,ball.y-6,12,12);x.shadowBlur=0;
+    const leftP=guest?Rp:Lp,rightP=guest?Lp:Rp,ls=guest?s2:s1,rs=guest?s1:s2;
+    text(x,String(ls),W/2-60,40,28,'#29f0ff');text(x,String(rs),W/2+60,40,28,'#ff2e88');
+    if(on){text(x,'YOU',W/4,H-16,9,'#29f0ff');text(x,oname.toUpperCase().slice(0,12),W*3/4,H-16,9,'#ff2e88')}
+    else if(mode==='2p'&&state==='ready'){text(x,'W / S',W/4,H-16,9,'#29f0ff');text(x,'▲ / ▼',W*3/4,H-16,9,'#ff2e88')}
+    x.shadowBlur=14;x.shadowColor='#29f0ff';x.fillStyle='#29f0ff';x.fillRect(16,leftP.y-PH/2,10,PH);x.shadowColor='#ff2e88';x.fillStyle='#ff2e88';x.fillRect(W-26,rightP.y-PH/2,10,PH);
+    x.shadowColor='#fff';x.fillStyle='#fff';x.fillRect(flipX(ball.x)-6,ball.y-6,12,12);x.shadowBlur=0;
     if(state==='ready')text(x,'FIRST TO 7 · TAP TO SERVE',W/2,H/2+60,12,'#ffe14d');
-    if(state==='over')text(x,s1>=WIN?'YOU WIN!':'CPU WINS',W/2,H/2-10,24,s1>=WIN?'#3dff8b':'#ff2e88'),text(x,'TAP TO PLAY AGAIN',W/2,H/2+40,11,'#fff')});
-  return{stop,key(e){if(e.code==='ArrowUp'||e.code==='KeyW'){e.preventDefault();keys.u=1;go()}else if(e.code==='ArrowDown'||e.code==='KeyS'){e.preventDefault();keys.d=1;go()}else if(e.code==='Space'){e.preventDefault();go()}},keyup(e){if(e.code==='ArrowUp'||e.code==='KeyW')keys.u=0;if(e.code==='ArrowDown'||e.code==='KeyS')keys.d=0}};
+    if(state==='over'){const[t,col]=endText();text(x,t,W/2,H/2-10,22,col);text(x,on?'TAP FOR A REMATCH':'TAP TO PLAY AGAIN',W/2,H/2+40,11,'#fff')}});
+  const K={ArrowUp:'u',ArrowDown:'d',KeyW:'w',KeyS:'s'};
+  return{stop,key(e){const k=K[e.code];if(k){e.preventDefault();keys[k]=1;if(state==='ready')go()}else if(e.code==='Space'){e.preventDefault();go()}},keyup(e){const k=K[e.code];if(k)keys[k]=0}};
 }
 
 /* ---------- SPACE INVADERS ---------- */
@@ -952,7 +1005,7 @@ function chooser(st,g){
       st.querySelector('#again').onclick=()=>{stopInner();dropNet();online(st,g,ctl)}});
     beep(880,.12);ctl.inner=g.make(st,sess)||{}};
   st.innerHTML=`<div class="lob"><h3 class="px">${esc(g.name.toUpperCase())}</h3><div class="modes">
-    <button class="mode" id="m1"><b class="px">1 PLAYER</b><span>${esc(g.solo)}</span></button>
+    <button class="mode" id="m1"><b class="px">${esc(g.soloLabel||'1 PLAYER')}</b><span>${esc(g.solo)}</span></button>
     <button class="mode two" id="m2"><b class="px">ONLINE 2 PLAYER</b><span>Play someone on another phone or computer. Just type your name.</span></button></div></div>`;
   st.querySelector('#m1').onclick=ctl.solo;st.querySelector('#m2').onclick=()=>online(st,g,ctl);
   return ctl}
@@ -1015,11 +1068,11 @@ const GAMES=[
   {id:'blackjack',online:1,solo:'You against the dealer.',name:'Blackjack',tag:"Daniel's classic",c:'#3dff8b',make:blackjack,help:'Beat the dealer without going over 21. Keys: H hit, S stand, D double, Enter deal.',best:()=>'CHIPS '+store.get('chips',500)},
   {id:'sudoku',name:'Sudoku',tag:"Daniel's classic",c:'#29f0ff',make:sudoku,help:'Fill every row, column and 3×3 box with 1 to 9. Wrong numbers turn red.',best:()=>'SOLVED '+store.get('sdk_solved',0)},
   {id:'poker',online:1,solo:'You against 3 computer players.',name:'Poker',tag:"Daniel's classic",c:'#e0193e',make:poker,help:"Texas Hold'em against 3 computer players. Make the best 5-card hand. Keys: F fold, C check or call, R raise.",best:()=>'CHIPS '+((store.get('poker_chips',null)||[1000])[0])},
-  {id:'chess',online:1,solo:'Play the computer, or a friend on this device.',name:'Chess',tag:'New arcade game',c:'#f2f2ff',make:chess,help:'Tap a piece, then a glowing square. Play the computer as white, or switch to 2 PLAYER to play a friend.',best:()=>'WINS '+store.get('chess_wins',0)},
+  {id:'chess',online:1,soloLabel:'THIS DEVICE',solo:'Play the computer, or a friend on this device.',name:'Chess',tag:'New arcade game',c:'#f2f2ff',make:chess,help:'Tap a piece, then a glowing square. Play the computer as white, or switch to 2 PLAYER to play a friend.',best:()=>'WINS '+store.get('chess_wins',0)},
   {id:'invaders',name:'Space Invaders',tag:'Classic arcade',c:'#3dff8b',make:invaders,help:'Arrow keys to move, Space to shoot. On a phone, hold your finger on the screen to move and fire.',best:()=>'BEST '+store.get('best_inv',0)},
-  {id:'pong',name:'Pong',tag:'Classic arcade',c:'#29f0ff',make:pong,help:'Move your paddle with the mouse, your finger or the up and down arrows. First to 7 wins.',best:()=>'WINS '+store.get('pong_wins',0)},
-  {id:'connect4',name:'Connect Four',tag:'Classic board game',c:'#2f6bff',make:connect4,help:'Tap a column to drop a disc. Get four in a row across, down or diagonally. Keys 1 to 7 work too.',best:()=>'WINS '+store.get('c4_score',[0])[0]},
-  {id:'ttt',name:'Tic-Tac-Toe',tag:'Classic board game',c:'#ffe14d',make:ttt,help:'Get three in a row. Play the computer or a friend. Keys 1 to 9 pick a square.',best:()=>'3 IN A ROW'},
+  {id:'pong',online:1,soloLabel:'THIS DEVICE',solo:'Play the computer, or a friend on this device.',name:'Pong',tag:'Classic arcade',c:'#29f0ff',make:pong,help:'Move your paddle with the mouse, your finger or the arrow keys. First to 7 wins. In 2 PLAYER on one device, the left player uses W and S and the right player uses the arrows; on a phone, each player drags on their own half.',best:()=>'WINS '+store.get('pong_wins',0)},
+  {id:'connect4',online:1,soloLabel:'THIS DEVICE',solo:'Play the computer, or a friend on this device.',name:'Connect Four',tag:'Classic board game',c:'#2f6bff',make:connect4,help:'Tap a column to drop a disc. Get four in a row across, down or diagonally. Keys 1 to 7 work too.',best:()=>'WINS '+store.get('c4_score',[0])[0]},
+  {id:'ttt',online:1,soloLabel:'THIS DEVICE',solo:'Play the computer, or a friend on this device.',name:'Tic-Tac-Toe',tag:'Classic board game',c:'#ffe14d',make:ttt,help:'Get three in a row. Play the computer or a friend. Keys 1 to 9 pick a square.',best:()=>'3 IN A ROW'},
   {id:'mines',name:'Minesweeper',tag:'Classic puzzle',c:'#a77bff',make:mines,help:'Numbers show how many mines touch a square. Long-press, right-click or use FLAG mode to mark a mine. Tap a number to clear around it.',best:()=>{const b=store.get('ms_best_Easy',0);return b?'BEST '+b+'s':'BEST -'}},
   {id:'memory',name:'Memory Match',tag:'Classic puzzle',c:'#ff2e88',make:memory,help:'Flip two cards at a time and find all 8 matching pairs.',best:()=>{const b=store.get('mem_best',0);return b?'BEST '+b+' MOVES':'BEST -'}},
   {id:'snake',name:'Neon Snake',tag:'New arcade game',c:'#ff2e88',make:snake,help:'Arrow keys, WASD or swipe. Eat pink dots, grab gold squares for +50. Don\'t bite yourself!',best:()=>'BEST '+store.get('best_snake',0)},
