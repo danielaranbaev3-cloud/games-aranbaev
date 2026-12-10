@@ -202,6 +202,12 @@ footer p{margin:0;color:var(--dim)}
 </footer>
 
 <script>
+/* if the games can't start, show why (helps fix problems on other browsers) */
+(function(){var shown=false;function say(t){if(shown)return;var c=document.getElementById('cabs');if(!c||c.querySelector('.cab'))return;shown=true;var d=document.createElement('pre');d.style.cssText='grid-column:1/-1;white-space:pre-wrap;font:16px monospace;color:#ffe14d;background:#2a0b1e;border:2px solid #ff2e88;border-radius:8px;padding:12px;text-align:left;margin:0';d.textContent='GAMES COULD NOT START - please send Daniel a screenshot of this box:\n'+t+'\n\nBrowser: '+navigator.userAgent;c.appendChild(d)}
+window.addEventListener('error',function(e){say((e.message||'error')+' (line '+(e.lineno||'?')+':'+(e.colno||'?')+')')});
+window.addEventListener('load',function(){setTimeout(function(){say('No error message was given.')},2500)});})();
+</script>
+<script>
 {
 const $=s=>document.querySelector(s);
 const store={get(k,d){try{const v=localStorage.getItem('arc_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('arc_'+k,JSON.stringify(v))}catch(e){}}};
