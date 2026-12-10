@@ -208,7 +208,7 @@ window.addEventListener('error',function(e){say((e.message||'error')+' (line '+(
 window.addEventListener('load',function(){setTimeout(function(){say('No error message was given.')},2500)});})();
 </script>
 <script>
-{
+(function(){
 const $=s=>document.querySelector(s);
 const store={get(k,d){try{const v=localStorage.getItem('arc_'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('arc_'+k,JSON.stringify(v))}catch(e){}}};
 let AC=null,muted=store.get('muted',false);
@@ -1103,6 +1103,6 @@ addEventListener('hashchange',()=>show(location.hash.slice(1)));
 addEventListener('keydown',e=>{if(cur&&cur.key&&!e.metaKey&&!e.ctrlKey){if(e.code==='Escape'){$('#back').click();return}cur.key(e)}});
 addEventListener('keyup',e=>{if(cur&&cur.keyup)cur.keyup(e)});
 cabs();show(location.hash.slice(1));
-}
+})();
 </script>
 </body></html>
