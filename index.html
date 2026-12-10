@@ -59,7 +59,8 @@ button:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
 </style>
 <main class="wrap" id="lobby">
   <p class="sel px">SELECT A GAME</p>
-  <div class="cabs" id="cabs"></div>
+  <div class="cabs" id="cabs"><p class="small" style="grid-column:1/-1;text-align:center">Loading games… If nothing shows up, update your web browser or try Chrome, and make sure JavaScript is turned on.</p></div>
+  <noscript><p class="msg">Turn on JavaScript to play the games.</p></noscript>
 </main>
 
 <style>
@@ -953,8 +954,8 @@ function invaders(st){
 const BROKERS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081/mqtt'];
 const PRE='danielarcade/v1',RID=/^[a-z0-9]{8}$/;
 const rid=()=>Array.from({length:8},()=>'abcdefghijklmnopqrstuvwxyz0123456789'[Math.random()*36|0]).join('');
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const cleanName=s=>String(s??'').replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,16);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const cleanName=s=>String(s==null?'':s).replace(/[\u0000-\u001f\u007f]/g,'').trim().slice(0,16);
 let mqttP=null;
 function loadMqtt(){if(window.mqtt)return Promise.resolve();return mqttP=mqttP||new Promise((res,rej)=>{const s=document.createElement('script');s.src=store.get('mqttsrc','')||'https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js';s.onload=()=>window.mqtt?res():rej('no mqtt');s.onerror=()=>{mqttP=null;s.remove();rej('load')};document.head.appendChild(s)})}
 async function netConnect(game){
